@@ -28,6 +28,29 @@
       })
       .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return true;});
   }
+  /* 令牌入口：URL 带 ?t=xxx 直接注入，或点右上角状态手动输入。存 localStorage，不上传任何地方。 */
+  function askToken(){
+    var cur=token()||'';
+    var v=prompt('粘贴 GitHub 令牌（需对私有仓有 Contents 读写权限）。\n只存在本机浏览器，不会发到别处。\n清空表示断开。', cur);
+    if(v===null) return;
+    v=v.trim();
+    try{ if(v) localStorage.setItem(LS_TOK,v); else localStorage.removeItem(LS_TOK); }catch(e){}
+    var stat=document.getElementById('cloud-stat');
+    if(stat) stat.textContent = v? '已连接云端（未同步）' : '未连接云端';
+    if(v) scheduleSync();
+  }
+  function initToken(){
+    try{
+      var u=new URLSearchParams(location.search).get('t');
+      if(u){ localStorage.setItem(LS_TOK,u.trim()); }
+    }catch(e){}
+    var stat=document.getElementById('cloud-stat');
+    if(stat){
+      stat.addEventListener('click',function(ev){ev.preventDefault();askToken();});
+      stat.textContent = token()? '已连接云端' : '未连接云端';
+    }
+  }
+
   function scheduleSync(){
     var stat=document.getElementById('cloud-stat');
     if(!token()){ if(stat) stat.textContent='未连接云端'; return; }
@@ -102,12 +125,13 @@
     });
   }
 
+  initToken();
+
   fetch('data/items.json?t='+Date.now())
     .then(function(r){return r.ok?r.json():null;})
     .then(function(d){
       if(!d){document.getElementById('list').innerHTML='<div class="loading">读不到题目数据。</div>';return;}
       render(d.items||[], d);
-      if(token()){ var st=document.getElementById('cloud-stat'); if(st) st.textContent='已连接云端'; }
     })
     .catch(function(){document.getElementById('list').innerHTML='<div class="loading">读取失败，请刷新重试。</div>';});
 })();
