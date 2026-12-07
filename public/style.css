@@ -20,6 +20,13 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:url("img/bg_8749388.jpg") center/cover no-repeat;
+  opacity:.28;
+  /* 上下渐隐，避免纹理压到顶栏和页脚 */
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,rgba(0,0,0,.9) 8%,#000 92%,transparent 100%);
+  mask-image:linear-gradient(180deg,transparent 0,rgba(0,0,0,.9) 8%,#000 92%,transparent 100%)}
+@media (prefers-color-scheme: light){body::before{opacity:.12}}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);
   line-height:1.7;-webkit-font-smoothing:antialiased}
 .wrap{max-width:var(--wrap);margin:0 auto;padding:0 20px}
@@ -30,6 +37,8 @@ a{color:inherit}
 .topbar-in{display:flex;align-items:center;justify-content:space-between;height:58px}
 .brand{font-family:var(--serif);font-weight:700;font-size:19px;text-decoration:none;letter-spacing:.02em}
 .brand .dot{color:var(--gold)}
+.brand{display:inline-flex;align-items:center;gap:8px}
+.brand-logo{display:block;border-radius:6px}
 .nav{display:flex;gap:18px;align-items:center;font-size:13.5px}
 .nav a{text-decoration:none;color:var(--ink-3)}
 .nav a.is-on{color:var(--ink);font-weight:600}
@@ -43,7 +52,7 @@ a{color:inherit}
 .hero-sub{margin:8px 0 0;color:var(--ink-3);font-size:13.5px}
 
 /* 列表 */
-main{padding:8px 0 60px}
+main{padding:8px 0 60px;position:relative}
 .loading{color:var(--ink-3);font-size:14px;padding:40px 0}
 .dots::after{content:"…";animation:dots 1.2s steps(4) infinite}
 @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
