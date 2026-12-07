@@ -1,0 +1,5 @@
+# 凭证绝不入库
+*.secret
+env
+__pycache__/
+*.pyc

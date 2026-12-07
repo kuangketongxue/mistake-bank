@@ -1,0 +1,37 @@
+name: daily-fetch
+on:
+  schedule:
+    - cron: '30 10 * * *'   # 北京 18:30
+    - cron: '0 13 * * *'    # 北京 21:00 兜底
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: '本次抓多少条（默认 50）'
+        default: '50'
+permissions:
+  contents: write
+concurrency:
+  group: daily-fetch
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: 抓题
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          DAILY_LIMIT: ${{ github.event.inputs.limit || '50' }}
+        run: python scripts/fetch.py
+      - name: 提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data public/img
+          if git diff --cached --quiet; then echo "无新题，跳过"; exit 0; fi
+          git commit -m "fetch: $(TZ=Asia/Shanghai date +%F) 抓题"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 4; git rebase --abort 2>/dev/null || true; done
+          exit 1

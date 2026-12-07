@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>错题库 · 每天 50 道</title>
+<meta name="description" content="每天从错题库抓 50 道带图的错题，看题、遮罩看答案、给质量打分。">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="index.html">错题<span class="dot">库</span></a>
+    <nav class="nav"><a href="index.html" class="is-on">今日题</a><a id="cloud-stat" class="cloudstat" href="#" title="评分同步状态">未连接云端</a></nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <h1 class="hero-title">每天 50 道 <span class="en">MISTAKE BANK</span></h1>
+    <p class="hero-sub" id="hero-sub">正在读取今天的题…</p>
+  </div>
+</section>
+
+<main class="wrap" id="list" aria-live="polite">
+  <div class="loading" id="loading">正在读题<span class="dots"></span></div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">答案默认遮住，点「看答案」再展开；评分只存你自己的私有仓。</div>
+</footer>
+
+<script src="js/app.js" defer></script>
+</body>
+</html>
