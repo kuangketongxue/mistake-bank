@@ -72,8 +72,11 @@ def first_select(v):
     return str(v or "")
 
 
-def download_media(token, file_token):
-    return req(f"/drive/v1/medias/{file_token}/download", token,
+def download_media(token, file_token, table_id):
+    # 这个 base 开了高级权限：下载素材必须带 extra 鉴权参数，否则 HTTP 400
+    # （与 fetch.py 的做法一致，extra 里 tableId 指向附件所在表）。
+    extra = urllib.parse.quote(json.dumps({"bitablePerm": {"tableId": table_id, "rev": 1}}))
+    return req(f"/drive/v1/medias/{file_token}/download?extra={extra}", token,
                headers={"Content-Type": "application/json; charset=utf-8"}, raw=True)
 
 
@@ -112,7 +115,7 @@ def main():
 
     # —— 测试模式：直接把指定的一个附件推过去，验证全链路 ——
     if TEST_FILE_TOKEN:
-        data = download_media(token, TEST_FILE_TOKEN)
+        data = download_media(token, TEST_FILE_TOKEN, T_MATERIAL)
         fk = upload_im_file(token, "化学卷链路测试.pdf", data)
         send(token, CHAT_ID, "file", {"file_key": fk})
         print("✅ 测试：附件已推到会话", CHAT_ID)
@@ -159,7 +162,7 @@ def main():
         head = f"📘 明天（{tomorrow}）要做的卷子：{paper}"
         send(token, CHAT_ID, "text", {"text": head})
         for tk, name in files:
-            data = download_media(token, tk)
+            data = download_media(token, tk, T_MATERIAL)
             fk = upload_im_file(token, name, data)
             send(token, CHAT_ID, "file", {"file_key": fk})
             sent.append(f"{paper} · {name}")
