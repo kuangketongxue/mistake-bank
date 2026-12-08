@@ -16,7 +16,7 @@
 用法：
   python scripts/publish.py --out out --api https://xxx.workers.dev
   python scripts/publish.py --out out --api https://xxx.workers.dev --gh
-  python scripts/publish.py --out out --verify https://mistake-bank.pages.dev
+  python scripts/publish.py --out out --verify https://kuangketongxue.github.io/mistake-bank-site/
 """
 import argparse, json, os, shutil, subprocess, sys
 from datetime import datetime, timezone, timedelta
