@@ -1,0 +1,39 @@
+name: push-paper
+on:
+  schedule:
+    - cron: '0 13 * * *'   # 北京 21:00 推明天要做的卷子附件
+  workflow_dispatch:
+    inputs:
+      test_file_token:
+        description: '填一个飞书附件 file_token 就只推这一个文件（全链路测试）'
+        default: ''
+      push_date:
+        description: '要推哪一天（默认明天，格式 YYYY-MM-DD）'
+        default: ''
+
+permissions:
+  contents: read
+concurrency:
+  group: push-paper
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: 推送卷子附件到飞书
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          PUSH_CHAT_ID: ${{ secrets.PUSH_CHAT_ID }}
+          PUSH_SUBJECTS: ${{ vars.PUSH_SUBJECTS || '化学' }}
+          TEST_FILE_TOKEN: ${{ github.event.inputs.test_file_token }}
+        run: |
+          if [ -n "${{ github.event.inputs.push_date }}" ]; then
+            python scripts/push_paper.py "${{ github.event.inputs.push_date }}"
+          else
+            python scripts/push_paper.py
+          fi
