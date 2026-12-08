@@ -113,6 +113,16 @@ def main():
             prev_items = []
 
     # 候选：有题目图+答案图、未抓过、级别有效
+    # 2026-12-08（六杠杆 · 杠杆 5）：评分要真的影响抓题 —— 读本地评分，
+    # 「自己打过低分」的题优先重推（说明质量差/需要重做），打过高分且已复看过的排最后。
+    ratings_path = DATA / "mistake-ratings.json"
+    ratings = {}
+    if ratings_path.exists():
+        try:
+            ratings = json.loads(ratings_path.read_text(encoding="utf-8")) or {}
+        except Exception:
+            ratings = {}
+    grep_seen = 0
     cand = []
     for r in recs:
         f = r["fields"]
@@ -126,12 +136,25 @@ def main():
         if level_rank(f.get("第几级")) == 99:
             continue
         cand.append(r)
-    # 排序：⚠️ 优先 → 级别低优先 → 顺序稳定（按 record_id）
+    grep_seen = sum(1 for r in cand if r["record_id"] in ratings)
+
+    def score_rank(rid):
+        """评分 → 排序档位：0 分/未评 = 1（不额外优待），1~5 分 = 0（低分题最优先重推），
+        6~10 分 = 2（已经评过不错，往后放）。"""
+        v = int(ratings.get(rid) or 0)
+        if 1 <= v <= 5:
+            return 0
+        if v >= 6:
+            return 2
+        return 1
+
+    # 排序：⚠️ 优先 → 级别低优先 → 低分题优先 → 顺序稳定（按 record_id）
     cand.sort(key=lambda r: (0 if has_warn(r["fields"]) else 1,
                              level_rank(r["fields"].get("第几级")),
+                             score_rank(r["record_id"]),
                              r["record_id"]))
     pick = cand[:DAILY]
-    print(f"候选 {len(cand)} 条，本次取 {len(pick)} 条", flush=True)
+    print(f"候选 {len(cand)} 条，本次取 {len(pick)} 条（其中带历史评分 {grep_seen} 条参与排序）", flush=True)
 
     new_items = []
     for r in pick:
