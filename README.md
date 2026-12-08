@@ -1,40 +1,86 @@
 # 错题库 · Mistake Bank
 
-> 每天从飞书「错题库」抓 50 道带图的错题，题目+答案成对展示；**答案默认遮罩**，点「看答案」才展开；每道题可给质量打 1~10 分，评分同步到私有仓。
+> 每天从飞书「错题库」抓 50 道带图的错题；**答案默认遮罩**，点「看答案」才展开；每道题可打 1~10 分，评分存云端并每天回写飞书「质量评分」。
+
+## 现在的链路（2026-12-08 改为零成本方案）
+
+```
+飞书多维表格（错题库）
+   │  本机抓题（scripts/fetch.py，飞书 App 凭证走环境变量）
+   ▼
+public/ ──拼装──► out/ ──push──► 公开静态仓 kuangketongxue/mistake-bank-site
+                                   │ GitHub Pages 免费托管（图片也走 GitHub）
+                                   ▼
+                         https://kuangketongxue.github.io/mistake-bank-site/
+                                   │ 打分
+                                   ▼
+                    Cloudflare Worker + KV（免费额度）
+                                   │ cron 每 15 分钟
+                                   ▼
+                        飞书「质量评分」字段
+```
+
+### 为什么不再用 GitHub Actions
+
+账号账单问题导致所有 workflow 直接拒绝启动（`The job was not started because
+recent account payments have failed`）。所以：
+
+- **抓题挪到本机**：`python scripts/localrun.py`（可挂 Windows 计划任务）。
+- **发布走静态托管**：GitHub Pages 对公开仓免费，不消耗 Actions 分钟数。
+- **评分走 Cloudflare Worker**：免费额度（10 万请求/天、KV 10 万读/1 千写/天），
+  飞书凭证放在 Worker secret 里，不会暴露给页面。
 
 ## 抓题规则
 
 - 排序：题目出处带 **⚠️** 的优先 → 「第几级」低的优先（1 级 > 2 级 > …，不抓「🗑」）。
 - **⚠️ 标记每天会变**，所以每次运行都重新读表、重新排序，不缓存。
 - 已抓过的按 `record_id` 去重，每天推的是新题。
-- 只存题目原图和答案原图。
 
-## 结构
+## 常用命令
 
-```
-scripts/fetch.py          每天抓题（飞书多维表格 API + 附件下载）
-public/                   站点（静态，参考万星日报纸感风格）
-  index.html / style.css / js/app.js
-  data/items.json         题目索引
-  img/*.png|jpg           题目图 / 答案图
+```bash
+python scripts/fetch.py                      # 只抓题（写 public/data/items.json + public/img/）
+python scripts/publish.py --out out --api https://<worker>.workers.dev --gh
+python scripts/publish.py --out out --verify https://kuangketongxue.github.io/mistake-bank-site/
+python scripts/localrun.py --limit 50 --api https://<worker>.workers.dev
 ```
 
-## 每日自动
+`--api` 只传一次，之后记在 `.localrun.json` 里。
 
-`.github/workflows/daily.yml` 每天定时跑 `python scripts/fetch.py`，需要仓库 secrets：
-- `FEISHU_APP_ID`
-- `FEISHU_APP_SECRET`
+## Worker 部署（一次性）
 
-## 评分
+```bash
+cd worker
+npx wrangler kv namespace create MB          # 把返回的 id 填进 wrangler.toml
+npx wrangler secret put FEISHU_APP_ID
+npx wrangler secret put FEISHU_APP_SECRET
+npx wrangler deploy
+```
 
-前端把每道题的 1~10 分写进浏览器 localStorage，配了令牌就同步到私有仓 `data/mistake-ratings.json`：
-- 打分后 0.7 秒自动推；**打开页面时只要本地有评分也会补推一次**（2026-12-08 修：
-  此前仓库名写错成 `kuangketongxue/kuangketongxue`，同步一直 404，评分从未真正上云）；
-- 每天 18:30 / 21:00 / 23:00（北京）由 GitHub Actions 跑 `scripts/push_ratings.py`，
-  把评分与表里「质量评分」比对后**只写有变化的记录**，不刷新其它字段。
+部署后把 `https://mistake-bank-api.<账号>.workers.dev` 传给 `publish.py --api`。
+
+## 文件说明
+
+```
+scripts/fetch.py         抓题：读表 → 排序（⚠️ 优先、级别低优先）→ 下载题目/答案原图
+scripts/publish.py       拼装 out/（index.head + index.body → index.html，注入 API 与版本号）
+scripts/localrun.py      本机一键：抓题 + 拼装 + 推公开仓
+scripts/push_ratings.py  旧链路（Actions 时代，保留但已停用）
+worker/src/index.js      评分接口 + 飞书回写（含 /stats、/sync）
+public/                  页面源码（app.js 打分先落 localStorage 再推云端）
+```
+
+`public/index.head.html` + `public/index.body.html` 是页面模板；拼装时注入
+`MB_API`（Worker 地址）和 `MB_VER`（版本号，用于 `app.js?v=` 破缓存）。
+
+## 评分规则
+
+- 打分后 0.7 秒自动推云端；**推失败就留在本机队列**，下次打开页面自动补推。
+- 撤销评分（再点同一个分）会推 `0`，云端把飞书字段置空，而不是写 0。
+- 云端只写**有变化**的记录，不刷新其它字段。
 
 ## 隐私
 
-- 凭证只在环境变量，不进代码、不进仓库。
+- 题目在公开仓里 ⇒ 站点「有链接才能看」，且 `robots.txt` 全站 Disallow。
+- 飞书 App 凭证只在环境变量 / Worker secret 里，不进代码、不进仓库。
 - 答案在页面上默认模糊遮罩。
-- 建议把本站点放在需要登录的环境，或加 Cloudflare Access。

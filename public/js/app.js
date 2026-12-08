@@ -1,73 +1,95 @@
-/* 错题库 · 渲染 / 答案遮罩 / 评分（1~10）/ 评分同步私有仓 */
+/* 错题库 · 渲染 / 答案遮罩 / 评分（1~10）/ 评分同步云端
+   2026-12-08 改造：不再需要 GitHub 令牌。
+   · 题目与图片：同目录 data/items.json + img/*（本站由抓题机每轮重新发布）
+   · 评分：POST 到 MB_API（Cloudflare Worker + KV，免费额度内），
+     云端再每天两次把评分回写飞书「质量评分」。
+   · 云端不可用时评分只落本机 localStorage，下次打开自动补推。 */
 (function () {
   'use strict';
   var LS_RATE = 'mistake-bank:ratings:v1';
-  var LS_TOK = 'mistake-bank:gh:token';
-  var REPO = { owner: 'kuangketongxue', repo: 'mistake-bank', path: 'data/mistake-ratings.json', branch: 'main' };
-  var API = 'https://api.github.com';
+  var LS_Q = 'mistake-bank:pushq:v1';
+  var API_URL = (typeof MB_API === 'string') ? MB_API.replace(/\/+$/, '') : '';
+  var VER = (typeof MB_VER === 'string') ? MB_VER : '';
+  /* 拼装脚本没注入（例如直接开 public/index.head.html 调试）时，不当作云端可用 */
   var syncTimer = null, syncing = null;
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function token(){try{return localStorage.getItem(LS_TOK)||'';}catch(e){return '';}}
   function loadRates(){try{return JSON.parse(localStorage.getItem(LS_RATE)||'{}');}catch(e){return {};}}
   function saveRates(o){try{localStorage.setItem(LS_RATE,JSON.stringify(o));}catch(e){}}
+  function loadQ(){try{return JSON.parse(localStorage.getItem(LS_Q)||'{}');}catch(e){return {};}}
+  function saveQ(o){try{localStorage.setItem(LS_Q,JSON.stringify(o));}catch(e){}}
+
+  /* 待推队列：只攒「有变动的题」，同步成功才清掉；失败的留到下次打开继续推。
+     这样 Cloudflare 误拦、断网、手机切后台都不会丢分。 */
+  function markDirty(id){
+    var q=loadQ(); q[id]=1; saveQ(q);
+  }
+  function pendingCount(){ return Object.keys(loadQ()).length; }
 
   function pushRates(){
-    if(!token()) return Promise.resolve(false);
-    var url = API + '/repos/' + REPO.owner + '/' + REPO.repo + '/contents/' + REPO.path;
-    var h = { 'Authorization':'Bearer '+token(), 'Accept':'application/vnd.github+json' };
-    return fetch(url+'?ref='+REPO.branch,{headers:h,cache:'no-store'})
-      .then(function(r){return r.ok?r.json():null;})
-      .then(function(cur){
-        var remote={};
-        if(cur&&cur.content){try{remote=JSON.parse(decodeURIComponent(escape(atob(cur.content.replace(/\n/g,'')))))||{};}catch(e){remote={};}}
-        var merged=Object.assign({},remote,loadRates());
-        var payload={message:'update mistake ratings '+new Date().toISOString().slice(0,10),content:btoa(unescape(encodeURIComponent(JSON.stringify(merged)))),branch:REPO.branch};
-        if(cur&&cur.sha) payload.sha=cur.sha;
-        return fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(payload)});
-      })
-      .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return true;});
-  }
-  /* 令牌入口：URL 带 ?t=xxx 直接注入，或点右上角状态手动输入。存 localStorage，不上传任何地方。 */
-  function askToken(){
-    var cur=token()||'';
-    var v=prompt('粘贴 GitHub 令牌（需对私有仓有 Contents 读写权限）。\n只存在本机浏览器，不会发到别处。\n清空表示断开。', cur);
-    if(v===null) return;
-    v=v.trim();
-    try{ if(v) localStorage.setItem(LS_TOK,v); else localStorage.removeItem(LS_TOK); }catch(e){}
-    var stat=document.getElementById('cloud-stat');
-    if(stat) stat.textContent = v? '已连接云端（未同步）' : '未连接云端';
-    if(v) scheduleSync();
-  }
-  function initToken(){
-    try{
-      var u=new URLSearchParams(location.search).get('t');
-      if(u){ localStorage.setItem(LS_TOK,u.trim()); }
-    }catch(e){}
-    var stat=document.getElementById('cloud-stat');
-    if(stat){
-      stat.addEventListener('click',function(ev){ev.preventDefault();askToken();});
-      stat.textContent = token()? '已连接云端' : '未连接云端';
-    }
-    /* 2026-12-08 补：光有令牌不够 —— 本地存着的评分只有「再点一次评分」才会推。
-       打开页面就补推一次，历史评分才不会永远躺在 localStorage 里。 */
-    if(token()){
-      var r=loadRates();
-      if(Object.keys(r).length) scheduleSync();
-    }
+    if(!API_URL) return Promise.reject(new Error('云端未配置'));
+    var q=loadQ();
+    var ids=Object.keys(q).filter(function(id){return /^rec[A-Za-z0-9]+$/.test(id);});
+    if(!ids.length) return Promise.resolve(0);
+    var rates=loadRates(), payload={ratings:{}};
+    ids.forEach(function(id){
+      var v=Number(rates[id]||0);
+      /* 0 表示撤销评分：照样上报，云端会把它从飞书字段里清掉 */
+      payload.ratings[id]= v>0 ? Math.min(10,v) : 0;
+    });
+    payload.ver=VER;
+    return fetch(API_URL+'/rate',{
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify(payload),
+      cache:'no-store'
+    }).then(function(r){
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      return r.json().catch(function(){return {};});
+    }).then(function(d){
+      var q2=loadQ();
+      ids.forEach(function(id){ delete q2[id]; });
+      saveQ(q2);
+      return d && d.taken ? {n:ids.length, taken:d.taken} : {n:ids.length, taken:0};
+    });
   }
 
   function scheduleSync(){
     var stat=document.getElementById('cloud-stat');
-    if(!token()){ if(stat) stat.textContent='未连接云端'; return; }
+    if(!API_URL){ if(stat) stat.textContent='离线评分（仅存本机）'; return; }
     clearTimeout(syncTimer);
     syncTimer=setTimeout(function(){
-      if(syncing) return;
-      if(stat) stat.textContent='正在同步…';
-      syncing=pushRates().then(function(){ if(stat) stat.textContent='✓ 已同步'; })
-        .catch(function(e){ if(stat) stat.textContent='同步失败：'+(e.message||''); })
-        .then(function(){ syncing=null; });
+      /* 若已有一轮在飞：标脏要求续跑，而不是静默丢掉这一批 */
+      if(syncing){ syncing.again=true; return; }
+      var n=pendingCount();
+      if(stat) stat.textContent='正在同步 '+n+' 题…';
+      var p=pushRates().then(function(res){
+        if(stat) stat.textContent = (res.taken? '✓ 已同步（云上 '+res.taken+' 题）' : '✓ 已同步');
+      })
+        .catch(function(e){ if(stat) stat.textContent='同步失败：'+(e.message||'')+'（分已存本机）'; })
+        .then(function(){
+          var again=p.again; syncing=null;
+          if(again && pendingCount()) scheduleSync();
+        });
+      syncing=p;
     },700);
+  }
+
+  function initCloud(){
+    var stat=document.getElementById('cloud-stat');
+    if(stat){
+      stat.addEventListener('click',function(ev){
+        ev.preventDefault();
+        if(!API_URL){ alert('这一版还没接上云端接口：评分只存本机。等下一轮抓题会自动带上。'); return; }
+        if(pendingCount()) scheduleSync();
+        else alert('云端已连接：'+API_URL);
+      });
+    }
+    if(!API_URL){ if(stat) stat.textContent='离线评分（仅存本机）'; return; }
+    if(pendingCount()){
+      if(stat) stat.textContent='有 '+pendingCount()+' 题待同步…';
+      scheduleSync();
+    }
   }
 
   function lightbox(src){
@@ -122,6 +144,7 @@
           var next=(now===v)?0:v;
           if(next>0) all[it.id]=next; else delete all[it.id];
           saveRates(all);
+          markDirty(it.id);
           sdots.forEach(function(b,i2){b.classList.toggle('on',i2<next);});
           rv.textContent=next?next+'/10':'未评';
           scheduleSync();
@@ -131,7 +154,7 @@
     });
   }
 
-  initToken();
+  initCloud();
 
   fetch('data/items.json?t='+Date.now())
     .then(function(r){return r.ok?r.json():null;})

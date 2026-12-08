@@ -3,3 +3,7 @@
 env
 __pycache__/
 *.pyc
+
+# 发布产物（由 scripts/publish.py 生成）
+out/
+.localrun.json

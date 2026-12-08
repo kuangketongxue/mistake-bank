@@ -1,0 +1,18 @@
+name = "mistake-bank-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# 免费套餐：Workers 10 万次/天，KV 10 万读 + 1 千写/天，cron 触发器免费。
+# 部署前先建 KV 命名空间，把 id 填到下面：
+#   npx wrangler kv namespace create MB
+[[kv_namespaces]]
+binding = "MB"
+id = "REPLACE_WITH_KV_ID"
+
+[triggers]
+# 每 15 分钟把 KV 里的评分写回飞书「质量评分」（只写有变化的）
+crons = ["*/15 * * * *"]
+
+[vars]
+# 页面来源白名单（逗号分隔，可留空；默认已含 pages.dev 与 kuangketongxue.github.io）
+ALLOW_ORIGINS = ""
