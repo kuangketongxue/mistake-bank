@@ -81,17 +81,14 @@ def download_media(token, file_token, table_id):
 
 
 def upload_im_file(token, filename, data):
-    """multipart 上传成 IM 文件，返回 file_key。"""
+    """multipart 上传成 IM 文件，返回 file_key。file_type 用 stream：pdf/图片/压缩包都能走文件消息。"""
     boundary = uuid.uuid4().hex
-    parts = []
-    for name, val in (("file_type", "stream"), ("file_name", filename)):
-        parts.append(("--" + boundary,
-                      f'Content-Disposition: form-data; name="{name}"\r\n\r\n{val}').encode("utf-8"))
-    parts.append(("--" + boundary,
-                  f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-                  "Content-Type: application/octet-stream\r\n\r\n").encode("utf-8") + data)
-    parts.append(("--" + boundary + "--", b""))
-    body = b"\r\n".join(parts)
+    def field(name, val):
+        return (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{val}\r\n').encode("utf-8")
+    body = (field("file_type", "stream") + field("file_name", filename) +
+            (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+             "Content-Type: application/octet-stream\r\n\r\n").encode("utf-8") + data + b"\r\n" +
+            f'--{boundary}--\r\n'.encode("utf-8"))
     d = req("/im/v1/files", token, body,
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     if d.get("code") != 0:
