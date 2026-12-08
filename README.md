@@ -27,7 +27,11 @@ public/                   站点（静态，参考万星日报纸感风格）
 
 ## 评分
 
-前端把每道题的 1~10 分写进浏览器 localStorage，并（配了令牌时）同步到私有仓 `data/mistake-ratings.json`。
+前端把每道题的 1~10 分写进浏览器 localStorage，配了令牌就同步到私有仓 `data/mistake-ratings.json`：
+- 打分后 0.7 秒自动推；**打开页面时只要本地有评分也会补推一次**（2026-12-08 修：
+  此前仓库名写错成 `kuangketongxue/kuangketongxue`，同步一直 404，评分从未真正上云）；
+- 每天 18:30 / 21:00 / 23:00（北京）由 GitHub Actions 跑 `scripts/push_ratings.py`，
+  把评分与表里「质量评分」比对后**只写有变化的记录**，不刷新其它字段。
 
 ## 隐私
 

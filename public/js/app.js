@@ -3,7 +3,7 @@
   'use strict';
   var LS_RATE = 'mistake-bank:ratings:v1';
   var LS_TOK = 'mistake-bank:gh:token';
-  var REPO = { owner: 'kuangketongxue', repo: 'kuangketongxue', path: 'data/mistake-ratings.json', branch: 'main' };
+  var REPO = { owner: 'kuangketongxue', repo: 'mistake-bank', path: 'data/mistake-ratings.json', branch: 'main' };
   var API = 'https://api.github.com';
   var syncTimer = null, syncing = null;
 
@@ -48,6 +48,12 @@
     if(stat){
       stat.addEventListener('click',function(ev){ev.preventDefault();askToken();});
       stat.textContent = token()? '已连接云端' : '未连接云端';
+    }
+    /* 2026-12-08 补：光有令牌不够 —— 本地存着的评分只有「再点一次评分」才会推。
+       打开页面就补推一次，历史评分才不会永远躺在 localStorage 里。 */
+    if(token()){
+      var r=loadRates();
+      if(Object.keys(r).length) scheduleSync();
     }
   }
 

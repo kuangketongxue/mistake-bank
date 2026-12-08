@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: '30 10 * * *'   # 北京 18:30
     - cron: '0 13 * * *'    # 北京 21:00 兜底
+    - cron: '0 15 * * *'    # 北京 23:00 把晚上评的分写回飞书
   workflow_dispatch:
     inputs:
       limit:
@@ -26,6 +27,11 @@ jobs:
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           DAILY_LIMIT: ${{ github.event.inputs.limit || '50' }}
         run: python scripts/fetch.py
+      - name: 评分写回飞书（质量评分）
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+        run: python scripts/push_ratings.py
       - name: 提交
         run: |
           git config user.name "github-actions[bot]"
