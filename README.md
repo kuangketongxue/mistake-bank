@@ -36,6 +36,12 @@ recent account payments have failed`）。所以：
 - **⚠️ 标记每天会变**，所以每次运行都重新读表、重新排序，不缓存。
 - 已抓过的按 `record_id` 去重，每天推的是新题。
 
+## 当前状态（2026-12-08）
+
+- ✅ 站点已上线：https://kuangketongxue.github.io/mistake-bank-site/ （55 题，遮罩/展开/打分实测通过）
+- ⏳ Worker 未部署：评分暂只存本机（页面会显示「离线评分（仅存本机）」）。部署见下节，部署后跑一次 `publish.py --api <url>` 即接通。
+- ⏸ `.github/workflows/` 两个旧 workflow 保留但不会跑（账号账单故障）；恢复后需要先确认它们不会覆盖本机发布的内容。
+
 ## 常用命令
 
 ```bash
