@@ -38,8 +38,9 @@ def stamp():
 def build_index(api: str, ver: str) -> str:
     head = (PUB / "index.head.html").read_text(encoding="utf-8")
     body = (PUB / "index.body.html").read_text(encoding="utf-8")
+    # 2026-12-08：默认空串 = 前端自动用同源 /api（Pages Function），无需外部域名
     head = head.replace('var MB_API = "";    /* MB_API_BOOTSTRAP */',
-                        f'var MB_API = {json.dumps(api)};')
+                        f'var MB_API = {json.dumps(api or "")};')
     head = head.replace('var MB_VER = "";    /* MB_VER_BOOTSTRAP */',
                         f'var MB_VER = {json.dumps(ver)};')
     # 版本化 app.js：每天一个新 URL，CDN 永远不会拿旧文件
