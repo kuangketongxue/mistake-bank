@@ -8,10 +8,10 @@
 飞书多维表格（错题库）
    │  本机抓题（scripts/fetch.py，飞书 App 凭证走环境变量）
    ▼
-public/ ──拼装──► out/ ──push──► 公开静态仓 kuangketongxue/mistake-bank-site
+public/ ──拼装──► out/ ──push──► Cloudflare Pages 项目 mistake-bank-final
                                    │ GitHub Pages 免费托管（图片也走 GitHub）
                                    ▼
-                         https://kuangketongxue.github.io/mistake-bank-site/
+                         https://mistake-bank-final.pages.dev/
                                    │ 打分
                                    ▼
                     Cloudflare Worker + KV（免费额度）
@@ -38,7 +38,7 @@ recent account payments have failed`）。所以：
 
 ## 当前状态（2026-12-08）
 
-- ✅ 站点已上线：https://kuangketongxue.github.io/mistake-bank-site/ （55 题，遮罩/展开/打分实测通过）
+- ✅ 站点已上线：https://mistake-bank-final.pages.dev/ （55 题，遮罩/展开/打分实测通过）
 - ⏳ Worker 未部署：评分暂只存本机（页面会显示「离线评分（仅存本机）」）。部署见下节，部署后跑一次 `publish.py --api <url>` 即接通。
 - ⏸ `.github/workflows/` 两个旧 workflow 保留但不会跑（账号账单故障）；恢复后需要先确认它们不会覆盖本机发布的内容。
 
@@ -47,7 +47,8 @@ recent account payments have failed`）。所以：
 ```bash
 python scripts/fetch.py                      # 只抓题（写 public/data/items.json + public/img/）
 python scripts/publish.py --out out --api https://<worker>.workers.dev --gh
-python scripts/publish.py --out out --verify https://kuangketongxue.github.io/mistake-bank-site/
+python scripts/deploy_pages.py --src out          # 发布到 Cloudflare Pages（走 REST API，不用 wrangler）
+python scripts/publish.py --out out --verify https://mistake-bank-final.pages.dev/
 python scripts/localrun.py --limit 50 --api https://<worker>.workers.dev
 ```
 
