@@ -39,7 +39,7 @@ recent account payments have failed`）。所以：
 ## 当前状态（2026-12-08）
 
 - ✅ 站点已上线：https://mistake-bank-final.pages.dev/ （55 题，遮罩/展开/打分实测通过）
-- ⏳ Worker 未部署：评分暂只存本机（页面会显示「离线评分（仅存本机）」）。部署见下节，部署后跑一次 `publish.py --api <url>` 即接通。
+- ⚠️ **评分云同步未接通**：页面能打分、分会存本机浏览器并从队列补推，但静态站没有运行时，`POST /api/rate` 返回 405，所以分数不进飞书。已知三条走不通的路（2026-12-09 实测，勿再试）：① `*.workers.dev` 本机 DNS 被污染；② Pages Direct Upload 既不执行 `_worker.js` 也不编译 `functions/`；③ 账号无托管 zone，Worker 绑不了自定义域名。要接通只有两条：在 Cloudflare 面板把 Pages 项目连 GitHub（可跑运行时），或用 wrangler 上传（本机 npm 装不上）。
 - ⏸ `.github/workflows/` 两个旧 workflow 保留但不会跑（账号账单故障）；恢复后需要先确认它们不会覆盖本机发布的内容。
 
 ## 常用命令
