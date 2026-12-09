@@ -8,7 +8,7 @@
   'use strict';
   var LS_RATE = 'mistake-bank:ratings:v1';
   var LS_Q = 'mistake-bank:pushq:v1';
-  var API_URL = (typeof MB_API === 'string') ? MB_API.replace(/\/+$/, '') : '';
+  var API_URL = (typeof MB_API === 'string' && MB_API) ? MB_API.replace(/\/+$/, '') : '/api';
   var VER = (typeof MB_VER === 'string') ? MB_VER : '';
   /* 拼装脚本没注入（例如直接开 public/index.head.html 调试）时，不当作云端可用 */
   var syncTimer = null, syncing = null;
@@ -27,7 +27,6 @@
   function pendingCount(){ return Object.keys(loadQ()).length; }
 
   function pushRates(){
-    if(!API_URL) return Promise.reject(new Error('云端未配置'));
     var q=loadQ();
     var ids=Object.keys(q).filter(function(id){return /^rec[A-Za-z0-9]+$/.test(id);});
     if(!ids.length) return Promise.resolve(0);
@@ -56,7 +55,6 @@
 
   function scheduleSync(){
     var stat=document.getElementById('cloud-stat');
-    if(!API_URL){ if(stat) stat.textContent='离线评分（仅存本机）'; return; }
     clearTimeout(syncTimer);
     syncTimer=setTimeout(function(){
       /* 若已有一轮在飞：标脏要求续跑，而不是静默丢掉这一批 */
@@ -80,12 +78,10 @@
     if(stat){
       stat.addEventListener('click',function(ev){
         ev.preventDefault();
-        if(!API_URL){ alert('这一版还没接上云端接口：评分只存本机。等下一轮抓题会自动带上。'); return; }
         if(pendingCount()) scheduleSync();
-        else alert('云端已连接：'+API_URL);
+        else alert('云端接口：'+API_URL);
       });
     }
-    if(!API_URL){ if(stat) stat.textContent='离线评分（仅存本机）'; return; }
     if(pendingCount()){
       if(stat) stat.textContent='有 '+pendingCount()+' 题待同步…';
       scheduleSync();
