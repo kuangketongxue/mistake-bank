@@ -7,7 +7,7 @@ compatibility_date = "2026-12-01"
 #   npx wrangler kv namespace create MB
 [[kv_namespaces]]
 binding = "MB"
-id = "REPLACE_WITH_KV_ID"
+id = "c640be9d85b54bbca745c79deebe3c51"
 
 [triggers]
 # 每 15 分钟把 KV 里的评分写回飞书「质量评分」（只写有变化的）
