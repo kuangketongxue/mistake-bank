@@ -1,24 +1,24 @@
 <body>
 <header class="topbar">
   <div class="wrap topbar-in">
-    <a class="brand" href="index.html"><img class="brand-logo" src="img/logo.svg" alt="" width="26" height="26">错题<span class="dot">库</span></a>
-    <nav class="nav"><a href="index.html" class="is-on">今日题</a><a id="cloud-stat" class="cloudstat" href="#" title="评分同步状态">正在检查云端…</a></nav>
+    <a class="brand" href="./"><img class="brand-logo" src="img/logo.svg" alt="" width="26" height="26">错题<span class="dot">库</span></a>
+    <nav class="nav"><a href="./" class="is-on">今日题</a><a id="cloud-stat" class="cloudstat" href="#" title="评分同步状态" aria-live="polite">正在检查云端…</a></nav>
   </div>
 </header>
 
 <section class="hero">
   <div class="wrap">
     <h1 class="hero-title">每天 50 道 <span class="en">MISTAKE BANK</span></h1>
-    <p class="hero-sub" id="hero-sub">正在读取今天的题…</p>
+    <p class="hero-sub" id="hero-sub" role="status">正在读取今天的题…</p>
   </div>
 </section>
 
-<main class="wrap" id="list" aria-live="polite">
-  <div class="loading" id="loading">正在读题<span class="dots"></span></div>
+<main class="wrap" id="list">
+  <div class="loading" id="loading" role="status">正在读题<span class="dots"></span></div>
 </main>
 
 <footer class="foot">
-  <div class="wrap">答案默认遮住，点「看答案」再展开；评分存到你的云端（Cloudflare，免费额度内），并回写飞书「质量评分」。</div>
+  <div class="wrap">答案默认遮住，点「看答案」再展开；评分先存本机，云端接口可用时自动同步并回写飞书「质量评分」。</div>
 </footer>
 
 <script src="js/app.js" defer></script>

@@ -8,10 +8,12 @@
   'use strict';
   var LS_RATE = 'mistake-bank:ratings:v1';
   var LS_Q = 'mistake-bank:pushq:v1';
-  var API_URL = (typeof MB_API === 'string' && MB_API) ? MB_API.replace(/\/+$/, '') : '/api';
+  /* MB_API 注入为空 = 本站没配运行时接口（纯静态托管）：直接按离线处理，
+     不再偷偷 POST /api/rate 拿一堆 405，也不再把状态永远停在「正在检查云端…」 */
+  var API_SET = !!(typeof MB_API === 'string' && MB_API);
+  var API_URL = API_SET ? MB_API.replace(/\/+$/, '') : '/api';
   var VER = (typeof MB_VER === 'string') ? MB_VER : '';
-  /* 拼装脚本没注入（例如直接开 public/index.head.html 调试）时，不当作云端可用 */
-  var syncTimer = null, syncing = null;
+  var syncTimer = null, syncing = null, apiOffline = false;
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function loadRates(){try{return JSON.parse(localStorage.getItem(LS_RATE)||'{}');}catch(e){return {};}}
@@ -43,7 +45,7 @@
       body:JSON.stringify(payload),
       cache:'no-store'
     }).then(function(r){
-      if(!r.ok) throw new Error('HTTP '+r.status);
+      if(!r.ok){ var err=new Error('HTTP '+r.status); err.status=r.status; throw err; }
       return r.json().catch(function(){return {};});
     }).then(function(d){
       var q2=loadQ();
@@ -53,18 +55,38 @@
     });
   }
 
-  function scheduleSync(){
+  function setStat(text, tip){
     var stat=document.getElementById('cloud-stat');
+    if(!stat) return;
+    stat.textContent=text;
+    if(tip) stat.title=tip;
+  }
+  function offlineText(){
+    var n=pendingCount();
+    return n ? ('离线评分 · '+n+' 题待同步') : '离线评分（仅存本机）';
+  }
+
+  function scheduleSync(){
     clearTimeout(syncTimer);
     syncTimer=setTimeout(function(){
+      /* 静态托管没有运行时（405/404）时不要再反复请求，只如实显示离线状态；
+         队列仍保留，接口恢复后下次打开会继续补推。 */
+      if(apiOffline){ setStat(offlineText(), '本站无运行时接口，评分存在本机浏览器，接口恢复后自动补推'); return; }
       /* 若已有一轮在飞：标脏要求续跑，而不是静默丢掉这一批 */
       if(syncing){ syncing.again=true; return; }
       var n=pendingCount();
-      if(stat) stat.textContent='正在同步 '+n+' 题…';
+      setStat('正在同步 '+n+' 题…');
       var p=pushRates().then(function(res){
-        if(stat) stat.textContent = (res.taken? '✓ 已同步（云上 '+res.taken+' 题）' : '✓ 已同步');
+        setStat(res.taken? '✓ 已同步（云上 '+res.taken+' 题）' : '✓ 已同步');
       })
-        .catch(function(e){ if(stat) stat.textContent='同步失败：'+(e.message||'')+'（分已存本机）'; })
+        .catch(function(e){
+          if(e && (e.status===404 || e.status===405)){
+            apiOffline=true;
+            setStat(offlineText(), '云端接口不可用（'+e.message+'）');
+          } else {
+            setStat('同步失败：'+((e&&e.message)||'')+'（分已存本机）');
+          }
+        })
         .then(function(){
           var again=p.again; syncing=null;
           if(again && pendingCount()) scheduleSync();
@@ -73,33 +95,78 @@
     },700);
   }
 
+  /* 开场探一次接口（Worker 的 GET /api/rate 会回统计），比「瞎猜」更诚实；
+     超时/失败都按离线处理，不影响本机打分。 */
+  function probeCloud(){
+    var ctl=(typeof AbortController==='function')?new AbortController():null;
+    var to=ctl?setTimeout(function(){try{ctl.abort();}catch(e){}},5000):null;
+    setStat('正在检查云端…');
+    fetch(API_URL+'/rate',{cache:'no-store',signal:ctl?ctl.signal:undefined})
+      .then(function(r){ if(!r.ok){var e=new Error('HTTP '+r.status);e.status=r.status;throw e;} return r.json().catch(function(){return {};}); })
+      .then(function(d){
+        setStat('✓ 云端已连接'+(d&&d.count?('（云上 '+d.count+' 题）'):''), '评分会自动同步并回写飞书「质量评分」');
+      })
+      .catch(function(e){
+        if(e && (e.status===404 || e.status===405)){
+          apiOffline=true;
+          setStat(offlineText(), '本站无运行时接口，评分存在本机浏览器');
+        } else {
+          setStat('云端未连接（仅存本机）', '接口探测失败：'+((e&&e.message)||''));
+        }
+      })
+      .then(function(){
+        if(to) clearTimeout(to);
+        if(pendingCount() && !apiOffline) scheduleSync();
+      });
+  }
+
   function initCloud(){
     var stat=document.getElementById('cloud-stat');
     if(stat){
       stat.addEventListener('click',function(ev){
         ev.preventDefault();
         if(pendingCount()) scheduleSync();
-        else alert('云端接口：'+API_URL);
+        else alert(API_SET ? ('云端接口：'+API_URL) : '本站是纯静态托管，没有运行时接口：评分只存在本机浏览器。');
       });
     }
-    if(pendingCount()){
-      if(stat) stat.textContent='有 '+pendingCount()+' 题待同步…';
-      scheduleSync();
+    if(!API_SET){
+      apiOffline=true;
+      setStat(offlineText(), '本站无运行时接口，评分存在本机浏览器，接口恢复后自动补推');
+      return;
     }
+    if(pendingCount()){ setStat('有 '+pendingCount()+' 题待同步…'); scheduleSync(); return; }
+    probeCloud();
   }
 
-  function lightbox(src){
+  function closeLightbox(lb){
+    lb.classList.remove('on');
+    document.documentElement.style.overflow='';
+    if(lb._trigger && lb._trigger.focus) lb._trigger.focus();
+  }
+  function lightbox(src,trigger){
     var lb=document.querySelector('.lightbox');
-    if(!lb){lb=document.createElement('div');lb.className='lightbox';lb.innerHTML='<img alt="">';document.body.appendChild(lb);
-      lb.addEventListener('click',function(){lb.classList.remove('on');});}
+    if(!lb){
+      lb=document.createElement('div');lb.className='lightbox';
+      lb.setAttribute('role','dialog');lb.setAttribute('aria-modal','true');
+      lb.setAttribute('aria-label','图片放大预览（点任意处或按 Esc 关闭）');lb.tabIndex=-1;
+      lb.innerHTML='<img alt="放大后的图片">';document.body.appendChild(lb);
+      lb.addEventListener('click',function(){closeLightbox(lb);});
+      document.addEventListener('keydown',function(ev){
+        if(ev.key==='Escape' && lb.classList.contains('on')) closeLightbox(lb);
+      });
+    }
+    lb._trigger=trigger||null;
     lb.querySelector('img').src=src;lb.classList.add('on');
+    /* 打开时锁住背景滚动，关掉再放开（手机上尤其明显） */
+    document.documentElement.style.overflow='hidden';
+    lb.focus();
   }
 
   function render(items, meta){
     var list=document.getElementById('list');
     list.innerHTML='';
     var sub=document.getElementById('hero-sub');
-    if(sub) sub.textContent = '本次 '+ (meta.new_count||0) +' 道新题 · 累计 '+(meta.count||0)+' 道 · 生成于 '+(meta.generated||'').replace('T',' ');
+    if(sub) sub.textContent = '本次 '+ (meta.new_count||0) +' 道新题 · 累计 '+(meta.count||0)+' 道 · 生成于 '+(meta.generated||'').replace('T',' ').slice(0,16);
     if(!items.length){ list.innerHTML='<div class="loading">今天还没有抓题，等下次抓取。</div>'; return; }
     var rates=loadRates();
     items.forEach(function(it){
@@ -111,7 +178,7 @@
       if(it.subject) badges+='<span class="it-badge sub">'+esc(it.subject)+'</span>';
       var cur=Number(rates[it.id]||0);
       var dots='';
-      for(var i=1;i<=10;i++) dots+='<button class="rd'+(i<=cur?' on':'')+'" data-v="'+i+'" aria-label="'+i+' 分"></button>';
+      for(var i=1;i<=10;i++) dots+='<button type="button" class="rd'+(i<=cur?' on':'')+'" data-v="'+i+'" aria-label="'+i+' 分" aria-pressed="'+(i<=cur?'true':'false')+'"></button>';
       div.innerHTML=
         '<div class="it-head"><span class="it-src">'+esc(it.source||'未标注出处')+'</span>'+badges+
           '<span class="it-date">'+esc(it.grabbed||'')+'</span></div>'+
@@ -122,15 +189,34 @@
             '<div class="ansbox"><img src="'+esc(it.a_img)+'" alt="答案" loading="lazy">'+
             '<div class="mask"><button class="reveal" type="button">看答案</button></div></div></div>'+
         '</div>'+
-        '<div class="rate"><span class="rl">这题质量</span><span class="dots-s">'+dots+'</span>'+
-          '<span class="rv">'+(cur?cur+'/10':'未评')+'</span></div>';
+        '<div class="rate" role="group" aria-label="这题质量评分（1~10 分，再点同一格取消）"><span class="rl">这题质量</span><span class="dots-s">'+dots+'</span>'+
+          '<span class="rv" aria-live="polite">'+(cur?cur+'/10':'未评')+'</span></div>';
 
-      // 题目图放大
-      div.querySelector('.fig.q img').addEventListener('click',function(){lightbox(it.q_img);});
-      // 答案：点看答案才展开
+      // 题目图放大：鼠标与键盘（Enter / 空格）都能触发
+      var qimg=div.querySelector('.fig.q img');
+      qimg.setAttribute('tabindex','0');qimg.setAttribute('role','button');
+      qimg.setAttribute('aria-label','点击放大题目图片');
+      qimg.addEventListener('click',function(){lightbox(it.q_img,qimg);});
+      qimg.addEventListener('keydown',function(ev){
+        if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();lightbox(it.q_img,qimg);}
+      });
+      // 答案：点看答案才展开；展开后图片才允许放大/聚焦
       var figA=div.querySelector('.fig.a');
-      figA.querySelector('.reveal').addEventListener('click',function(){figA.classList.add('revealed');});
-      figA.querySelector('img').addEventListener('click',function(){ if(figA.classList.contains('revealed')) lightbox(it.a_img); });
+      var reveal=figA.querySelector('.reveal'), aimg=figA.querySelector('img');
+      reveal.setAttribute('aria-expanded','false');
+      aimg.tabIndex=-1;
+      aimg.setAttribute('role','button');aimg.setAttribute('aria-label','点击放大答案图片（展开后可用）');
+      reveal.addEventListener('click',function(){
+        figA.classList.add('revealed');
+        reveal.setAttribute('aria-expanded','true');
+        aimg.tabIndex=0;
+      });
+      aimg.addEventListener('click',function(){ if(figA.classList.contains('revealed')) lightbox(it.a_img,aimg); });
+      aimg.addEventListener('keydown',function(ev){
+        if(figA.classList.contains('revealed')&&(ev.key==='Enter'||ev.key===' ')){
+          ev.preventDefault();lightbox(it.a_img,aimg);
+        }
+      });
       // 评分
       var rv=div.querySelector('.rv'), sdots=div.querySelectorAll('.rd');
       sdots.forEach(function(btn){
@@ -141,7 +227,10 @@
           if(next>0) all[it.id]=next; else delete all[it.id];
           saveRates(all);
           markDirty(it.id);
-          sdots.forEach(function(b,i2){b.classList.toggle('on',i2<next);});
+          sdots.forEach(function(b,i2){
+            b.classList.toggle('on',i2<next);
+            b.setAttribute('aria-pressed',i2<next?'true':'false');
+          });
           rv.textContent=next?next+'/10':'未评';
           scheduleSync();
         });

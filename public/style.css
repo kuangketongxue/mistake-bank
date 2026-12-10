@@ -1,7 +1,7 @@
 /* 错题库 · 参考万星日报的纸感深色风格 */
 :root{
   --paper:#f6f4ef; --paper-2:#efece3; --card:#faf8f3;
-  --ink:#15171b; --ink-2:#454b53; --ink-3:#6b7178;
+  --ink:#15171b; --ink-2:#454b53; --ink-3:#5e646b;
   --line:rgba(21,23,27,.14); --line-2:rgba(21,23,27,.07);
   --accent:#0e6470; --gold:#8a6a34; --danger:#b42318;
   --bg:#f6f4ef; --soft:#eae5d9;
@@ -37,12 +37,13 @@ a{color:inherit}
 .topbar-in{display:flex;align-items:center;justify-content:space-between;height:58px}
 .brand{font-family:var(--serif);font-weight:700;font-size:19px;text-decoration:none;letter-spacing:.02em}
 .brand .dot{color:var(--gold)}
-.brand{display:inline-flex;align-items:center;gap:8px}
+.brand{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;flex:0 0 auto}
 .brand-logo{display:block;border-radius:6px}
-.nav{display:flex;gap:18px;align-items:center;font-size:13.5px}
+.nav{display:flex;gap:18px;align-items:center;justify-content:flex-end;min-width:0;flex:1 1 auto;font-size:13.5px}
 .nav a{text-decoration:none;color:var(--ink-3)}
-.nav a.is-on{color:var(--ink);font-weight:600}
-.cloudstat{color:var(--ink-3);border-bottom:1px dashed transparent;font-size:12px}
+.nav a.is-on{color:var(--ink);font-weight:600;white-space:nowrap}
+.cloudstat{color:var(--ink-3);border-bottom:1px dashed transparent;font-size:12px;
+  min-width:0;max-width:min(48vw,260px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cloudstat:hover{border-color:var(--ink-3)}
 
 /* hero */
@@ -64,7 +65,6 @@ main{padding:8px 0 60px;position:relative}
 .it-badge{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600}
 .it-badge.warn{color:var(--danger);background:rgba(180,35,24,.09)}
 .it-badge.lv{color:var(--accent);background:rgba(14,100,112,.09)}
-.it-badge.gold{color:var(--gold);background:rgba(138,106,52,.12)}
 .it-badge.sub{color:var(--ink-3);background:var(--soft)}
 .it-date{margin-left:auto;font-size:12px;color:var(--ink-3)}
 
@@ -92,11 +92,14 @@ main{padding:8px 0 60px;position:relative}
 /* 评分 */
 .rate{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .rate .rl{font-size:12px;color:var(--ink-3)}
-.rate .dots-s{display:flex;gap:3px}
-.rd{width:18px;height:18px;border-radius:50%;border:1px solid var(--line);background:transparent;cursor:pointer;padding:0}
+.rate .dots-s{display:flex;gap:4px}
+.rd{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:transparent;cursor:pointer;padding:0}
 .rd:hover{border-color:var(--accent)}
 .rd.on{background:var(--gold);border-color:var(--gold)}
 .rv{font-size:12px;color:var(--ink-3);min-width:38px}
+/* 键盘焦点可见（评分点 / 图片 / 看答案 / 同步状态） */
+.rd:focus-visible,.reveal:focus-visible,.fig img:focus-visible,.cloudstat:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
 
 /* 灯箱 */
 .lightbox{position:fixed;inset:0;background:rgba(10,10,12,.92);display:none;align-items:center;justify-content:center;
@@ -112,4 +115,13 @@ main{padding:8px 0 60px;position:relative}
   .hero-title{font-size:24px}
   .fig.q img{max-height:360px}
   .it-date{margin-left:0}
+  /* 评分：竖排 + 26px 圆点（手指点得中，也不会被挤到下一行参差不齐） */
+  .rate{flex-direction:column;align-items:flex-start;gap:6px}
+  .rate .dots-s{gap:5px}
+  .rd{width:26px;height:26px}
+}
+/* 尊重系统「减少动效」：关掉呼吸点与图片模糊过渡 */
+@media (prefers-reduced-motion: reduce){
+  .dots::after{animation:none}
+  .fig.a img{transition:none}
 }

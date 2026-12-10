@@ -15,8 +15,8 @@
 
 用法：
     export CLOUDFLARE_API_TOKEN=...
-    python scripts/deploy_pages.py                    # 默认发 out/ → mistake-bank-final
-    python scripts/deploy_pages.py --src out --project mistake-bank-final
+    python scripts/deploy_pages.py                    # 默认发 out/ → mistake-bank（线上主站）
+    python scripts/deploy_pages.py --src out --project mistake-bank-final   # 旧站
 """
 import argparse, base64, json, mimetypes, os, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
@@ -63,7 +63,7 @@ def asset_key(suffix: str, raw: bytes) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default="out")
-    ap.add_argument("--project", default="mistake-bank-final")
+    ap.add_argument("--project", default="mistake-bank")
     a = ap.parse_args()
     src = Path(a.src)
     if not src.exists():
