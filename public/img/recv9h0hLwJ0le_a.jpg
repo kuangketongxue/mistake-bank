@@ -1,0 +1,176 @@
+
+                        <!DOCTYPE html>
+                        <html lang="en">
+                        <head>
+                            <meta charset="UTF-8">
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+							<style>
+								body {
+									background-color: white; /* Ensure the iframe has a white background */
+								}
+
+								
+							</style>
+                        </head>
+                        <body>
+                            <!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>3D 卫星轨道系统可视化</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: sans-serif; }
+        #ui {
+            position: absolute; top: 20px; left: 20px; color: white;
+            background: rgba(0, 0, 0, 0.7); padding: 15px; border-radius: 10px;
+            border: 1px solid #444; pointer-events: none;
+        }
+        .label { margin: 5px 0; display: flex; align-items: center; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <h2 style="margin-top:0">地球卫星轨道系统</h2>
+    <div class="label"><span class="dot" style="background:#00ff00"></span> 近地卫星 (LEO)</div>
+    <div class="label"><span class="dot" style="background:#ff00ff"></span> 极地卫星 (Polar)</div>
+    <div class="label"><span class="dot" style="background:#ffff00"></span> 同步卫星 (GEO)</div>
+    <div class="label"><span class="dot" style="background:#ffffff"></span> 月球 (Moon)</div>
+    <hr>
+    <div style="font-size: 0.9em; color: #aaa;">
+        蓝色平面：赤道平面 (无限延伸感)<br>
+        红色/蓝色轴：南北极轴
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+    // 场景初始化
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    camera.position.set(15, 10, 20);
+
+    // 1. 地球
+    const earthRadius = 2;
+    const earthGeo = new THREE.SphereGeometry(earthRadius, 32, 32);
+    const earthMat = new THREE.MeshPhongMaterial({ 
+        color: 0x2233ff, 
+        emissive: 0x112244,
+        wireframe: true 
+    });
+    const earth = new THREE.Mesh(earthGeo, earthMat);
+    scene.add(earth);
+
+    // 2. 南北极轴
+    const axisMat = new THREE.LineBasicMaterial({ color: 0xff0000 });
+    const axisPoints = [new THREE.Vector3(0, -4, 0), new THREE.Vector3(0, 4, 0)];
+    const axisGeo = new THREE.BufferGeometry().setFromPoints(axisPoints);
+    const axis = new THREE.Line(axisGeo, axisMat);
+    scene.add(axis);
+
+    // 3. 赤道平面 (无限延伸感网格)
+    const gridHelper = new THREE.GridHelper(100, 50, 0x4444ff, 0x222266);
+    scene.add(gridHelper);
+
+    // 4. 灯光
+    const light = new THREE.PointLight(0xffffff, 1.5);
+    light.position.set(10, 10, 10);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0x333333));
+
+    // 轨道工厂函数
+    function createSatellite(name, radius, color, inclination, speed) {
+        // 绘制轨道线
+        const curve = new THREE.EllipseCurve(0, 0, radius, radius);
+        const points = curve.getPoints(100);
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const mat = new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.3 });
+        const orbitLine = new THREE.Line(geo, mat);
+        
+        // 应用倾角
+        orbitLine.rotation.x = Math.PI / 2; // 先平铺在赤道面
+        if (inclination !== 0) {
+            orbitLine.rotation.y = inclination; 
+        }
+
+        const container = new THREE.Group();
+        container.add(orbitLine);
+
+        // 卫星实体
+        const satGeo = new THREE.SphereGeometry(0.15, 12, 12);
+        const satMat = new THREE.MeshBasicMaterial({ color: color });
+        const satMesh = new THREE.Mesh(satGeo, satMat);
+        scene.add(container);
+        
+        return { mesh: satMesh, radius, speed, inclination, angle: Math.random() * Math.PI * 2 };
+    }
+
+    // 创建各种卫星
+    const satellites = [
+        createSatellite('近地', 2.5, 0x00ff00, 0.2, 0.05),     // LEO: 距离近, 速度快, 略微倾斜
+        createSatellite('极地', 3.2, 0xff00ff, Math.PI / 2, 0.03), // Polar: 垂直赤道面
+        createSatellite('同步', 6.0, 0xffff00, 0, 0.01),       // GEO: 赤道面上, 速度慢
+        createSatellite('月球', 15.0, 0xffffff, 0.1, 0.002)    // Moon: 远距离
+    ];
+
+    // 将卫星实体添加到场景
+    satellites.forEach(s => scene.add(s.mesh));
+
+    // 动画循环
+    function animate() {
+        requestAnimationFrame(animate);
+
+        satellites.forEach(s => {
+            s.angle += s.speed;
+            
+            // 计算 3D 坐标
+            // 基础圆周运动
+            let x = Math.cos(s.angle) * s.radius;
+            let z = Math.sin(s.angle) * s.radius;
+            let y = 0;
+
+            // 根据轨道倾角旋转坐标
+            // 这里简化处理：极地轨道绕X轴转，其他绕Z轴微调
+            if (s.inclination === Math.PI / 2) {
+                // 极地轨道：在 Y-Z 平面运动
+                s.mesh.position.set(0, Math.cos(s.angle) * s.radius, Math.sin(s.angle) * s.radius);
+            } else {
+                // 普通倾斜轨道
+                let xFinal = x;
+                let yFinal = z * Math.sin(s.inclination);
+                let zFinal = z * Math.cos(s.inclination);
+                s.mesh.position.set(xFinal, yFinal, zFinal);
+            }
+        });
+
+        earth.rotation.y += 0.005; // 地球自转
+        
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+</script>
+</body>
+</html>
+
+							<script>
+                            	
+							</script>
+                        </body>
+                        </html>
+                    
